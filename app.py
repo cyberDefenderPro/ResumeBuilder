@@ -77,7 +77,20 @@ st.markdown(
 )
 
 # ---------------------------------------------------------------- helpers
-MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+FALLBACK_MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+SKIP = ("whisper", "orpheus", "guard", "tts", "compound", "embed")
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def available_models(key: str) -> list:
+    """Ask Groq which chat models this key can use, so the list never goes stale."""
+    try:
+        ids = [m.id for m in Groq(api_key=key).models.list().data]
+        ids = [i for i in ids if not any(w in i for w in SKIP)]
+        ids.sort(key=lambda i: (not i.startswith("openai/gpt-oss"), i))
+        return ids or FALLBACK_MODELS
+    except Exception:
+        return FALLBACK_MODELS
 
 SYSTEM_PROMPT = (
     "You are an expert career coach and professional resume writer. "
@@ -109,7 +122,7 @@ def stream_answer(client: Groq, model: str, temperature: float, prompt: str):
     stream = client.chat.completions.create(
         model=model,
         temperature=temperature,
-        max_tokens=2048,
+        max_tokens=4096,
         stream=True,
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -144,7 +157,7 @@ with st.sidebar:
     api_key = get_api_key() or st.text_input(
         "Groq API key", type="password", help="Get a free key at console.groq.com"
     )
-    model = st.selectbox("Model", MODELS)
+    model = st.selectbox("Model", available_models(api_key) if api_key else FALLBACK_MODELS)
     creativity = st.slider("Creativity", 0.0, 1.0, 0.4, 0.1)
 
     st.divider()
